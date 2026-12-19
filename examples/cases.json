@@ -1,0 +1,8 @@
+[
+  {"name":"Supported", "title":"Library opening hours", "reference":"The library opens at 8 AM.", "answer":"The library opens at 8 AM.", "expected":["supported"]},
+  {"name":"Unsupported", "title":"Library services", "reference":"The library opens at 8 AM.", "answer":"The library offers free printing.", "expected":["not_supported"]},
+  {"name":"Mixed support", "title":"Library Wi-Fi", "reference":"The library offers free Wi-Fi.", "answer":"The library offers free Wi-Fi and free printing.", "expected":["partially_supported"]},
+  {"name":"Contradiction", "title":"Museum admission", "reference":"Entry costs $10.", "answer":"Entry costs $20.", "expected":["contradicted"]},
+  {"name":"Off topic", "title":"Library reference", "reference":"The library opens at 8 AM.", "answer":"Jupiter is a planet.", "expected":["not_supported"]},
+  {"name":"Missing facts", "title":"Museum visitor guide", "reference":"The museum opens at 9 AM. Entry costs $10. Children under five enter free.", "answer":"The museum opens at 9 AM.", "required_facts":["The museum opens at 9 AM.","Entry costs $10."], "expected":["supported"]}
+]
