@@ -98,10 +98,10 @@ print(result["claims"][0]["verdict"])  # contradicted
 
 The engine keeps sentences as claims. It normalizes capitalization, repeated whitespace, common negative contractions, and ending punctuation while retaining original text for evidence. Common abbreviations and decimal points are protected during sentence splitting.
 
-1. A normalized sentence match is supported.
+1. A normalized sentence or conservatively extracted clause match is supported. Simple times (9:00 AM and 9 AM) and equivalent numeric formats are normalized.
 2. Identical wording with an inserted `not` or different numeric values is flagged as an apparent contradiction. A few bound expressions such as “at least” are excluded from the number rule. Different formatting of equal numeric values is not treated as a conflict.
 3. If the reference contains both a match and a conflict, return not_supported with both passages and a review explanation.
-4. A complete reference sentence followed by an `and` addition is partially supported. The addition remains unverified; this rule does not understand all conjunctions.
+4. Simple affirmative compound statements may be split into clauses. If only some clauses match, the claim is partially supported. A complete reference sentence followed by an `and` addition can also be partially supported. These rules do not understand all conjunctions.
 5. Otherwise, support is not established. Word overlap never produces a supported verdict.
 
 The off-topic flag checks for zero content-word overlap after common words are removed. Required facts must themselves directly match the reference. A direct answer match is covered; an apparent conflict or no related vocabulary is missing; ambiguous wording is uncertain.

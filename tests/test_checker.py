@@ -87,6 +87,19 @@ class CheckerTests(unittest.TestCase):
         result = check_answer("Entry costs $10. Entry costs $20.", "Entry costs $10 and includes a gift.")
         self.assertEqual(result["claims"][0]["verdict"], "not_supported")
 
+    def test_compound_and_clock_format(self):
+        result = check_answer("The library opens at 9:00 AM and closes at 5 PM.", "The library opens at 9 AM. The library closes at 5 PM.")
+        self.assertEqual([c["verdict"] for c in result["claims"]], ["supported", "supported"])
+        self.assertTrue(all(c["evidence_text"] == "The library opens at 9:00 AM and closes at 5 PM." for c in result["claims"]))
+
+    def test_compound_answer_with_missing_fact(self):
+        result = check_answer("The library offers free Wi-Fi.", "The library offers free Wi-Fi and free printing.")
+        self.assertEqual(result["claims"][0]["verdict"], "partially_supported")
+        self.assertIn("printing", result["claims"][0]["reason"])
+
+    def test_quoted_sentence_boundaries_and_list(self):
+        self.assertEqual(sentences('"Entry is free."\n- Parking is available.'), ['"Entry is free."', 'Parking is available.'])
+
     def test_cli_json_and_missing_file(self):
         result = subprocess.run([sys.executable, "cli.py", "--reference", "examples/reference.txt", "--answer", "examples/answer.txt", "--json"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)

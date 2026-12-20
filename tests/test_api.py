@@ -109,6 +109,14 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(len(self.client.get("/api/examples").json()), 6)
         self.assertIn("/api/checks", self.client.get("/openapi.json").json()["paths"])
 
+    def test_all_routes_and_frontend_assets(self):
+        doc = self.document()
+        check = self.check(doc["document_id"])
+        for route in ("/", "/api/health", "/api/examples", "/docs", "/openapi.json", "/api/checks", f'/api/documents/{doc["document_id"]}', f'/api/checks/{check["check_id"]}'):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(route).status_code, 200)
+        self.assertEqual(self.client.delete(f'/api/checks/{check["check_id"]}').status_code, 204)
+
 
 if __name__ == "__main__":
     unittest.main()

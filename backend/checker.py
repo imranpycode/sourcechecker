@@ -1,9 +1,10 @@
 """Conservative, deterministic reference checking. No network or storage access."""
 import re
+import unicodedata
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 
-VERSION = "rules-v1"
+VERSION = "rules-v2"
 VERDICTS = ("supported", "partially_supported", "not_supported", "contradicted")
 STOP_WORDS = set("a an the is are was were be been being to of for in on at and or but it its this that with as by from has have had does do did not no can will would should could there their they you your we our i am".split())
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -22,12 +23,14 @@ class ReferenceIndex:
         self.words = set()
         for original in source_sentences:
             normalized = normalize(original)
-            if normalized in self.exact:
-                continue
-            self.exact[normalized] = original
-            self.numeric.setdefault(NUMBER.sub("#", normalized), []).append(normalized)
-            self.negation.setdefault(without_not(normalized), []).append(normalized)
             self.words.update(content_words(original))
+            # Derived clauses retain the original passage as evidence.
+            for fact in [normalized, *split_clauses(normalized)]:
+                if fact in self.exact:
+                    continue
+                self.exact[fact] = original
+                self.numeric.setdefault(NUMBER.sub("#", fact), []).append(fact)
+                self.negation.setdefault(without_not(fact), []).append(fact)
 
     def conflicts_for(self, normalized):
         candidates = dict.fromkeys(self.numeric.get(NUMBER.sub("#", normalized), []) + self.negation.get(without_not(normalized), []))
@@ -36,20 +39,85 @@ class ReferenceIndex:
 
 
 def normalize(text):
-    text = text.casefold().replace("’", "'")
-    text = re.sub(r"\bcan't\b", "cannot", text)
+    text = unicodedata.normalize("NFKC", text).casefold().replace("’", "'")
+    text = re.sub(r"\b(?:can't|cannot)\b", "can not", text)
     text = re.sub(r"\bwon't\b", "will not", text)
     text = re.sub(r"n't\b", " not", text)
-    return re.sub(r"\s+", " ", text).strip().rstrip(".!? ")
+    # Equivalent display formats, without discarding currency, units or names.
+    text = re.sub(r"\b(\d{1,2})(?::00)?\s*(a\.?m\.?|p\.?m\.?)", lambda m: f'{int(m[1])} {m[2][0]}m', text)
+    text = re.sub(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?(?![\w.])", canonical_number, text)
+    text = re.sub(r"\s+", " ", text).strip().strip('"“”').rstrip(".!? ")
+    return text
+
+
+def canonical_number(match):
+    try:
+        return format(Decimal(match[0].replace(",", "")).normalize(), 'f')
+    except InvalidOperation:
+        return match[0]
+
+
+PREDICATE = r"(?:is|are|was|were|opens|closes|offers|provides|includes|has|costs|allows|accepts|requires|enters|enter|receives|receive)"
+
+
+def split_clauses(text):
+    """Split only simple affirmative conjunctions; keep scope-sensitive text whole."""
+    if re.search(r"\b(?:not|no|never|only|either|neither|or|if|unless|respectively|together|says|said|claims|believes)\b", text):
+        return []
+    parts = re.split(r"\s+and\s+|;\s*", text)
+    if len(parts) < 2 or len(parts) > 6:
+        return []
+    first = re.fullmatch(rf"(.+?)\s+({PREDICATE})\s+(.+)", parts[0])
+    if not first:
+        return []
+    subject, verb, _ = first.groups()
+    expanded = [parts[0]]
+    for part in parts[1:]:
+        if re.fullmatch(rf".+?\s+{PREDICATE}\s+.+", part):
+            expanded.append(part)
+        elif re.match(rf"{PREDICATE}\s+", part):
+            expanded.append(subject + " " + part)
+        elif verb in ("offers", "provides", "has", "includes") and re.fullmatch(r"[\w -]+", part):
+            expanded.append(subject + " " + verb + " " + part)
+        else:
+            return []
+    return expanded
 
 
 def sentences(text):
-    """Split at newlines/ending punctuation; keep common abbreviations and decimals."""
-    protected = re.sub(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|e\.g|i\.e)\.",
-                       lambda m: m[0].replace(".", "\uE000"), text, flags=re.I)
-    protected = re.sub(r"(?<=\d)\.(?=\d)", "\uE000", protected)
-    parts = re.split(r"(?<=[.!?])\s+|\n+", protected)
-    return [part.replace("\uE000", ".").strip() for part in parts if re.search(r"\w", part)]
+    """Handle lists, decimals, quoted endings, clock abbreviations and wrapped lines."""
+    blocks = []
+    for line in text.splitlines():
+        stripped = re.sub(r"^\s*(?:[-*•]\s+|\d+[.)]\s+)", "", line).strip()
+        if not stripped:
+            blocks.append("")
+        elif blocks and blocks[-1] and re.match(r"[a-z]", stripped) and not re.search(r'[.!?]["”\']?$', blocks[-1]):
+            blocks[-1] += "\n" + stripped
+        else:
+            blocks.append(stripped)
+    result = []
+    for block in blocks:
+        protected = set()
+        for match in re.finditer(r"\b(?:Mr|Mrs|Ms|Dr|Prof|St|e\.g|i\.e)\.", block, re.I):
+            protected.update(i for i in range(match.start(), match.end()) if block[i] == '.')
+        for match in re.finditer(r"\b(?:[ap]\.m\.|(?:[A-Z]\.){2,})", block):
+            dots = [i for i in range(match.start(), match.end()) if block[i] == '.']
+            protected.update(dots[:-1])
+            tail = block[match.end():].lstrip()
+            if tail and not tail[0].isupper():
+                protected.add(dots[-1])
+        start = 0
+        for ending in re.finditer(r'''[.!?]+["”’']*(?=\s|$)''', block):
+            if ending.start() in protected:
+                continue
+            value = block[start:ending.end()].strip()
+            if re.search(r"\w", value):
+                result.append(value)
+            start = ending.end()
+        remaining = block[start:].strip()
+        if re.search(r"\w", remaining):
+            result.append(remaining)
+    return result
 
 
 def content_words(text):
@@ -101,7 +169,7 @@ def contradiction(left, right):
     return None
 
 
-def evaluate(claim, reference_sentences):
+def evaluate(claim, reference_sentences, compound=True):
     normalized = normalize(claim)
     index = reference_sentences if isinstance(reference_sentences, ReferenceIndex) else ReferenceIndex(reference_sentences)
     matches = [index.exact[normalized]] if normalized in index.exact else []
@@ -111,10 +179,22 @@ def evaluate(claim, reference_sentences):
                 "reason": "The reference contains both matching and conflicting statements; human review is needed.", "off_topic": False}
     if matches:
         return {"verdict": "supported", "evidence_text": matches[0],
-                "reason": "This sentence directly matches the reference after capitalization and spacing are normalized.", "off_topic": False}
+                "reason": "Matches a statement in the reference.", "off_topic": False}
     if conflicts:
         return {"verdict": "contradicted", "evidence_text": conflicts[0][0],
                 "reason": conflicts[0][1], "off_topic": False}
+    clauses = split_clauses(normalized) if compound else []
+    if clauses:
+        parts = [evaluate(part, index, compound=False) for part in clauses]
+        supported = sum(p["verdict"] == "supported" for p in parts)
+        conflicting = any(p["verdict"] == "contradicted" for p in parts)
+        evidence = "\n".join(dict.fromkeys(p["evidence_text"] for p in parts if p["evidence_text"])) or None
+        if supported == len(parts):
+            return {"verdict": "supported", "evidence_text": evidence, "reason": "Each part of this statement is supported by the reference.", "off_topic": False}
+        if supported:
+            unverified = [part for part, checked in zip(clauses, parts) if checked["verdict"] != "supported"]
+            return {"verdict": "partially_supported", "evidence_text": evidence,
+                    "reason": ("Some parts match; another part conflicts with the source: " if conflicting else "Some parts match. Not established: ") + "; ".join(unverified), "off_topic": False}
     # A narrow prefix rule, not generic token overlap or arbitrary 'and' splitting.
     for conjunction in re.finditer(r" and ", normalized):
         prefix = normalized[:conjunction.start()]
