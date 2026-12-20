@@ -156,7 +156,7 @@ erDiagram
 
 `documents` stores immutable source snapshots. `checks` stores an answer, reference ID, rule version, and timestamp. `claims` stores each verdict, evidence, explanation, and topic flag. `required_facts` stores user-supplied facts for the document. `fact_checks` records their coverage for a particular check.
 
-The SQLite file is `data/sourcecheck.db`, created automatically. Set `SOURCECHECK_DB` to use another path. Foreign keys are enabled per connection. A check and its results are written in one transaction. Deleting a check cascades to claims and fact checks; reference documents and required facts remain. Source and required-fact updates are blocked. Changing either in the interface creates a new source snapshot. Summary counts are derived rather than stored.
+The SQLite file is `data/sourcecheck.db`, created automatically. Set `SOURCECHECK_DB` to use another path. For Supabase PostgreSQL setup, see [the Supabase guide](docs/SUPABASE_SETUP.md). Foreign keys are enabled per connection. A check and its results are written in one transaction. Deleting a check cascades to claims and fact checks; reference documents and required facts remain. Source and required-fact updates are blocked. Changing either in the interface creates a new source snapshot. Summary counts are derived rather than stored.
 
 ## HTTP API
 

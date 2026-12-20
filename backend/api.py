@@ -48,7 +48,14 @@ class CheckInput(BaseModel):
 
 
 def create_app(database_path=None):
-    db = Database(database_path or os.environ.get("SOURCECHECK_DB", ROOT / "data" / "sourcecheck.db"))
+    database_url = os.environ.get("DATABASE_URL") if database_path is None else None
+    if database_url:
+        from .postgres import PostgresDatabase
+        db = PostgresDatabase(database_url)
+    elif os.environ.get("VERCEL") and database_path is None:
+        raise RuntimeError("DATABASE_URL must be configured on Vercel.")
+    else:
+        db = Database(database_path or os.environ.get("SOURCECHECK_DB", ROOT / "data" / "sourcecheck.db"))
 
     @asynccontextmanager
     async def lifespan(app):
