@@ -1,11 +1,11 @@
 # Supabase PostgreSQL setup
 
-The SQL file `backend/supabase_schema.sql` is intended for a new Supabase project. It creates five connected tables, indexes, validation triggers, and row-level security. It does not move existing SQLite data into Supabase. `CREATE TABLE IF NOT EXISTS` does not migrate a pre-existing incompatible table; use a fresh project or review schema differences first.
+The SQL file `backend/supabase_migration.sql` is intended for a new Supabase project. It creates five connected tables, indexes, validation triggers, and row-level security. It does not move existing SQLite data into Supabase. `CREATE TABLE IF NOT EXISTS` does not migrate a pre-existing incompatible table; use a fresh project or review schema differences first.
 
 ## 1. Create the tables
 
 1. Open your Supabase project dashboard and select **SQL Editor**.
-2. Open [supabase_schema.sql](../backend/supabase_schema.sql) from this project and copy the entire file.
+2. Open [supabase_schema.sql](../backend/supabase_migration.sql) from this project and copy the entire file.
 3. Paste it into a new query and run it once. Confirm it succeeds.
 4. In Table Editor, check for `documents`, `checks`, `claims`, `required_facts`, and `fact_checks`.
 
@@ -20,7 +20,11 @@ The script enables row-level security and revokes browser roles on these tables;
 
 The Python adapter uses TLS (`sslmode=require`), disables prepared statements for transaction pooling, and opens short-lived connections. It does not automatically run migrations at startup. The existing SQLite backend remains the local default when `DATABASE_URL` is unset. The Vercel path fails explicitly if `DATABASE_URL` is missing.
 
-The current application does not yet have a verified Vercel deployment configuration; creating these tables alone does not publish the frontend and backend. Database connection credentials are different from a Supabase project URL or anon key.
+The repository includes a Vercel Services configuration that routes `/api/*` to FastAPI and other paths to React. It still needs a real Vercel deployment and Supabase connection test. Creating these tables alone does not publish the application. Database connection credentials are different from a Supabase project URL or anon key.
+
+## Vercel project settings
+
+Import the repository at its root (`./`) with the **Services** preset. The root `vercel.json` defines the Vite and FastAPI services and rewrites. Do not import either component as a separate single project. Configure the server-side `DATABASE_URL` before deployment; use separate databases for preview and production. After changing an environment variable, create a new deployment. Verify `/api/health`, `/api/examples`, then create, reopen, and delete a synthetic check in the UI. `/api/health` confirms the backend runs but does not verify the database connection.
 
 ## 3. Verify after deployment
 
